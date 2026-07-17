@@ -1,0 +1,8 @@
+# Private financial data — never commit
+statements/
+output/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
