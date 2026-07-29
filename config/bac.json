@@ -17,18 +17,19 @@
     "fields": {
       "account_number":    "N° Cuenta\\s+([0-9*\\-]+)",
       "product":           "Producto\\s+(.+?)\\s+Pago Mínimo",
-      "credit_limit":      "Límite\\s+\\$([\\d,]+\\.\\d{2})",
-      "available":         "Disponible\\s+\\$([\\d,]+\\.\\d{2})",
+      "credit_limit":      "Límite\\s+\\$([\\d,]*\\.\\d{2})",
+      "available":         "Disponible\\s+\\$([\\d,]*\\.\\d{2})",
       "cut_date":          "Fecha de Corte\\s+(\\d{2}/\\d{2}/\\d{4})",
       "previous_cut_date": "Fecha de Corte Anterior\\s+(\\d{2}/\\d{2}/\\d{4})",
-      "balance":           "Saldo\\s+\\$([\\d,]+\\.\\d{2})",
-      "min_payment":       "Pago Mínimo\\s+\\$([\\d,]+\\.\\d{2})",
-      "cash_payment":      "Pago de Contado\\s+\\$([\\d,]+\\.\\d{2})"
+      "balance":           "Saldo\\s+\\$([\\d,]*\\.\\d{2})",
+      "min_payment":       "Pago Mínimo\\s+\\$([\\d,]*\\.\\d{2})",
+      "cash_payment":      "Pago de Contado\\s+\\$([\\d,]*\\.\\d{2})",
+      "itbms":             "Total ITBMS\\s+\\$([\\d,]*\\.\\d{2}-?)"
     }
   },
 
   "transactions": {
-    "line_regex": "^(?P<date>\\d{1,2}/[A-Za-z]{3}/\\d{4})\\s+(?P<reference>\\d+)\\s+(?P<description>.+?)\\s+(?P<currency>[$₡])(?P<amount>[\\d,]+\\.\\d{2})(?P<sign>-?)\\s*$",
+    "line_regex": "^(?P<date>\\d{1,2}/[A-Za-z]{3}/\\d{4})\\s+(?P<reference>\\d+)\\s+(?P<description>.+?)\\s+(?P<currency>[$₡])?(?P<amount>[\\d,]*\\.\\d{2})(?P<sign>-?)\\s*$",
     "date_format": "day/MON/year",
     "card_marker_regex": "^\\*{4,}(?P<card>\\d{4})\\s*$",
     "cardholder_regex": "^[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ ]*/[A-ZÁÉÍÓÚÑ ]+$",

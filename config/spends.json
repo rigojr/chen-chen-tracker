@@ -1,0 +1,68 @@
+{
+  "fees": {
+    "description": "Charges on a service hired.",
+    "items": [
+
+    ]
+  },
+  "groceries": {
+    "description": "",
+    "items": [
+
+    ]
+  },
+  "pet": {
+    "description": "Food, medicines and emergencies related to pets",
+    "items": [
+
+    ]
+  },
+  "transportation": {
+    "description": "Gasoline, car repairs, parts, insurance, ubers, etc.",
+    "items": [
+
+    ]
+  },
+  "healthcare": {
+    "description": "Insurance, medicines, personal care, doctor appointments, etc.",
+    "items": [
+
+    ]
+  },
+  "trips": {
+    "description": "Trips, AirBnb, air tickets, etc.",
+    "items": [
+
+    ]
+  },
+  "home_and_utilities": {
+    "description": "telecommunication service, AC maintenance, water dispenser maintenance",
+    "items": [
+
+    ]
+  },
+  "food_and_drink": {
+    "description": "dinning out or deliveries",
+    "items": [
+
+    ]
+  },
+  "subscription_and_services": {
+    "description": "Chat GPT, claude, Google Drive, Apple Storage, they are not the same as entertainment, also services like a haircut",
+    "items": [
+
+    ]
+  },
+  "entertainment": {
+    "description": "Books, Movies, streaming services, concerts, and other recreational activities.",
+    "items": [
+
+    ]
+  },
+  "government": {
+    "description": "Payments made to government",
+    "items": [
+
+    ]
+  },
+}

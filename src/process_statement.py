@@ -48,13 +48,21 @@ def read_pages(pdf_path: Path) -> list[str]:
 
 
 def parse_summary(pages: list[str], config: dict) -> dict:
-    """Pull the statement summary fields from the configured page."""
+    """Pull the statement summary fields from the configured page.
+
+    A field not found on the summary page is looked up across the rest of the
+    statement, because some values are printed elsewhere — BAC prints the
+    statement-level ``Total ITBMS`` tax on the final page. Matching the summary
+    page first keeps that fallback from shadowing a value that legitimately
+    appears there.
+    """
     summary_cfg = config.get("summary", {})
     page_no = summary_cfg.get("page", 1)
     text = pages[page_no - 1] if len(pages) >= page_no else ""
+    rest = "\n".join(p for i, p in enumerate(pages, 1) if i != page_no)
     summary: dict[str, str | None] = {}
     for name, pattern in summary_cfg.get("fields", {}).items():
-        match = re.search(pattern, text)
+        match = re.search(pattern, text) or re.search(pattern, rest)
         summary[name] = match.group(1).strip() if match else None
     return summary
 
@@ -71,14 +79,59 @@ def parse_amount(raw: str, sign: str, config: dict) -> float:
     return amount
 
 
-def parse_transaction_date(raw: str, config: dict) -> str:
-    """Parse a transaction date like '15/MAY/2026' into ISO 'YYYY-MM-DD'."""
-    day, mon, year = raw.split("/")
+def parse_transaction_date(raw: str, config: dict, cut_date: str | None = None) -> str:
+    """Parse a transaction date into ISO 'YYYY-MM-DD'.
+
+    The layout is declared by ``transactions.date_format``:
+
+    ``day/MON/year``
+        e.g. ``15/MAY/2026`` — self-contained.
+    ``MON/day``
+        e.g. ``FEB/15`` — the legacy layout omits the year, so it is inferred
+        from the statement cut date. A statement covers the weeks leading up to
+        its cut, so a transaction month *after* the cut month belongs to the
+        previous calendar year (a DIC line on a JAN statement).
+    """
     months = config["month_abbreviations"]
+    fmt = config.get("transactions", {}).get("date_format", "day/MON/year")
+
+    if fmt == "MON/day":
+        mon, day = raw.split("/")
+        month = months.get(mon.upper())
+        if month is None:
+            raise ValueError(f"Unknown month abbreviation: {mon!r} in {raw!r}")
+        if not cut_date:
+            raise ValueError(f"{fmt!r} dates need a statement cut date to infer the year ({raw!r})")
+        cut = datetime.strptime(cut_date, "%Y-%m-%d")
+        year = cut.year - 1 if month > cut.month else cut.year
+        return datetime(year, month, int(day)).strftime("%Y-%m-%d")
+
+    day, mon, year = raw.split("/")
     month = months.get(mon.upper())
     if month is None:
         raise ValueError(f"Unknown month abbreviation: {mon!r} in {raw!r}")
     return datetime(int(year), month, int(day)).strftime("%Y-%m-%d")
+
+
+def dedupe_pages(pages: list[str]) -> list[str]:
+    """Drop pages that repeat one already seen.
+
+    Some statement PDFs embed the whole statement twice. Pages are compared on
+    their body text with the ``N de M`` footer stripped, so the second copy of a
+    page is recognised even though its page number differs. Short pages are left
+    alone — only substantial pages can be confidently called duplicates.
+    """
+    footer_re = re.compile(r"^\d+\s+de\s+\d+\s*$", re.MULTILINE)
+    seen: set[str] = set()
+    kept: list[str] = []
+    for text in pages:
+        body = footer_re.sub("", text).strip()
+        if len(body) > 200:
+            if body in seen:
+                continue
+            seen.add(body)
+        kept.append(text)
+    return kept
 
 
 def normalize_cut_date(raw: str | None, config: dict) -> str | None:
@@ -113,6 +166,8 @@ def parse_transactions(pages: list[str], config: dict, summary: dict) -> list[di
     default_currency = config.get("default_currency")
     account_last4 = last4(summary.get("account_number"))
 
+    cut_date = normalize_cut_date(summary.get("cut_date"), config)
+
     rows: list[dict] = []
     current_card: str | None = None
     current_holder: str | None = None
@@ -138,8 +193,8 @@ def parse_transactions(pages: list[str], config: dict, summary: dict) -> list[di
                 g = m.groupdict()
                 rows.append(
                     {
-                        "statement_cut_date": normalize_cut_date(summary.get("cut_date"), config),
-                        "transaction_date": parse_transaction_date(g["date"], config),
+                        "statement_cut_date": cut_date,
+                        "transaction_date": parse_transaction_date(g["date"], config, cut_date),
                         "reference": g.get("reference", ""),
                         "description": g["description"].strip(),
                         "amount": parse_amount(g["amount"], g.get("sign", ""), config),
@@ -188,6 +243,10 @@ def print_run_summary(summary: dict, rows: list[dict]) -> None:
         print(
             f"  {cur}: charges {b['charges']:.2f}  credits {b['credits']:.2f}  net {net:.2f}"
         )
+    # ITBMS (sales tax on card fees) is charged at the statement level and has no
+    # transaction line, so it is reported separately rather than as a CSV row.
+    if summary.get("itbms"):
+        print(f"  ITBMS (stmt-level) : {summary['itbms']} (not a transaction row)")
     print(f"  Statement balance  : {summary.get('balance')} (from summary)")
 
 
@@ -212,6 +271,7 @@ def main(argv: list[str] | None = None) -> int:
 
     config = load_config(args.config)
     pages = read_pages(args.statement)
+    pages = dedupe_pages(pages)
     summary = parse_summary(pages, config)
     rows = parse_transactions(pages, config, summary)
 

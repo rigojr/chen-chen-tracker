@@ -14,10 +14,15 @@ config, not changing code.
 chen-chen-tracker/
   config/<bank>.json         # committed — per-bank parsing rules (e.g. config/bac.json)
   statements/*.pdf           # gitignored — private input statements
+  input/*.pdf                # gitignored — private input statements (bulk drop-off)
   output/*.csv               # gitignored — generated transaction CSVs
   src/process_statement.py   # the config-driven processor
   requirements.txt           # pdfplumber
 ```
+
+A bank that changed its statement layout over time gets **one config per layout**
+(`bac.json`, `bac_legacy.json`) rather than one regex serving both — pick the config that
+matches the statement you are processing.
 
 ## Setup
 
@@ -54,10 +59,18 @@ A bank config (see `config/bac.json`) has:
 - `currency_symbols` — map of symbol → ISO currency (`{"$": "USD", "₡": "CRC"}`).
 - `default_currency`, `month_abbreviations` (localized, e.g. Spanish `ENE..DIC`).
 - `summary` — `page`, `date_format`, and `fields`: name → regex whose **group 1** is the
-  value, run against the summary page.
+  value, run against the summary page. A field not found there is retried against the rest
+  of the statement, because some values are printed elsewhere (BAC puts `Total ITBMS` on
+  the last page).
 - `transactions`:
   - `line_regex` — named groups `date`, `reference`, `description`, `currency`, `amount`,
     `sign`. Transaction lines are date-anchored, so summary/total lines are ignored.
+    `currency` is optional — a few fee lines print the amount with no symbol and fall back
+    to `default_currency`. Amounts under one unit print without a leading zero (`$.89`),
+    hence `[\d,]*` rather than `[\d,]+`.
+  - `date_format` — `day/MON/year` (self-contained) or `MON/day` (legacy; the year is
+    inferred from the statement cut date, so a `DIC` line on a January statement resolves
+    to the previous year).
   - `card_marker_regex` (named group `card`) — a sub-card marker line like `****6444`.
   - `cardholder_regex` — an additional-cardholder name line following a card marker.
   - `thousands_sep`, `decimal_sep`, `credit_sign` — amount parsing.
@@ -65,8 +78,25 @@ A bank config (see `config/bac.json`) has:
 
 ## Supported banks
 
-- **BAC** (BAC Credomatic credit card) — `config/bac.json`. Verified against three sample
-  statements; each reconciles exactly (prior balance + net transactions = closing balance).
+- **BAC** (BAC Credomatic credit card), two layouts:
+  - `config/bac.json` — current layout (statements from Dec 2023 onward).
+  - `config/bac_legacy.json` — layout used through Nov 2023: `MON/day` dates with no year,
+    a reference that text extraction may split with a space, and full masked card markers
+    (`4101-****-****-4208` instead of `************4208`).
+
+  Verified against 54 statements (Apr 2022 – Jul 2026), 3,211 transactions. All 54
+  reconcile exactly: `prior balance + net transactions + ITBMS = closing balance`.
+
+### Reconciliation notes
+
+- **ITBMS** (Panama sales tax on card fees) is charged at the statement level and has no
+  transaction line, so it is **not** a CSV row — it is reported separately in the run
+  summary. It is additive to the balance change on most statements; on a couple it is
+  printed for information only because the tax is already inside the listed fee charges.
+- A trailing `-` on a money value means a credit, including on `Saldo Anterior` (a card can
+  start a period with a credit balance) — not just on transaction amounts.
+- Some statement PDFs embed the whole statement **twice**; the processor drops repeated
+  pages so transactions are not double-counted.
 
 ## Roadmap
 

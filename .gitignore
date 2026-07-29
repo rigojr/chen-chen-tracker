@@ -1,8 +1,11 @@
 # Private financial data — never commit
 statements/
+input/
 output/
 
 # Python
 .venv/
 __pycache__/
 *.pyc
+
+.DS_Store
